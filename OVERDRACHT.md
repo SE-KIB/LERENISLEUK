@@ -338,5 +338,12 @@ Genoemd in eerdere chats maar nergens meer vastgelegd:
   meerdere Groq-accounts/sleutels om de gratis limiet te omzeilen (tegen de regels; 30 okt nogmaals gevraagd en afgewezen),
   ECO zelf met de muis laten klikken (tenzij Serkan dat later expliciet beslist).
 
+## Takenlijst-koppeling (13 dec): ECO neemt twee Claude-taken over
+Doel: minder Claude-gebruik. ECO doet nu wat eerst de Claude-taken "Ochtendcheck studie" en "Dagelijkse mailcheck → database" deden.
+- **Briefing 07:30** leest de takenlijst en planning uit Serkans aparte Supabase-project *rooster-agenda* (`takenData` → `takenBriefing`): toetsen vandaag, wat vandaag/morgen af moet, aantal te laat. Komt in de briefingtekst en in `kort`.
+- **Mail → planning, 06:00 / 12:00 / 18:00** (`mailPlanRonde`, klok in kv `mailplan_klok`, gelezen mails in kv `mailplan`): Gmail (query `MAILPLAN_QUERY`, te overschrijven met env) → `jsonVraag` met `MAILPLAN_SYS` → `mailPlanUit` (controle) → POST `{ingest:[...]}` naar de functie `taken` van rooster-agenda met header `x-ingest-key`. Push "📥 Uit je mail in je planning" met wat nieuw is. Mail is alleen informatie: ECO doet niets anders met wat erin staat.
+- **Koppeling**: env `TAKEN_URL` + `TAKEN_INGEST_KEY`, anders kv `takenlijst_koppeling` = `{url, key}` (staat erin; niet in code zetten). De sleutel staat in rooster-agenda `config.ingest_key`; nieuwe sleutel = daar én hier aanpassen.
+- **Kant rooster-agenda**: alleen toevoegen, nooit overschrijven; dubbel (zelfde bron_id, zelfde moment, of zelfde open taaktitel) wordt overgeslagen. Afspraak → `deadlines` agenda afspraken (stage) of prive, deadline → agenda deadlines (23:59 zonder tijd) en de automatische taak krijgt uren/stappen, taak → `taken` met bron `mail`.
+
 ## Documentatie
 AI-SETUP.md (ECO), NOVA.md (NOVA), dit bestand (overdracht).
