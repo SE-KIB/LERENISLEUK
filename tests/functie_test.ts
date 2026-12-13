@@ -6,7 +6,7 @@ const bron = await Deno.readTextFile(new URL("../supabase/functions/ai-chat/inde
 const code = bron
   .replace(/import \{ createClient \} from "[^"]+";/, "const createClient = () => (globalThis as any).__admin;")
   .replace("Deno.serve(async (req) => {", "(globalThis as any).__handler = (async (req: Request) => {") +
-"\nexport { webAdres, werkInfo, werkUitkomst, reserveVan, volgordeVan, bsOud, runTool, runToolLive, htmlNaarTekst, safeEqual, openbaarAdres, robotStarten, liveStart, systemPrompt, webLezenMag, urlsOnthouden, planningImport, waNummer, pushSub, encryptPush, vapidAuth, cronTick, lijstTool, timerTool, spotifyTool, askGemini, lesWijzigingenUit, vakPast, lesWijzigingToepassen, morgenTip, lesMailCheck, avondTekst, lesBerichtenVerwerken, mimeParse, docxTekst, bijlageSoort, bytesB64, vooruitRegels, weekTekst, limietWacht, deadlineMeldingen, geldSaldo, cijferGemiddelde, cijferNodig, regelUit, regelMeldingen, nsReisKort, afspraakPlek, reisKortTekst };\n";
+"\nexport { webAdres, werkInfo, werkUitkomst, reserveVan, volgordeVan, bsOud, runTool, runToolLive, htmlNaarTekst, safeEqual, openbaarAdres, robotStarten, liveStart, systemPrompt, webLezenMag, urlsOnthouden, planningImport, waNummer, pushSub, encryptPush, vapidAuth, cronTick, lijstTool, timerTool, spotifyTool, askGemini, lesWijzigingenUit, vakPast, lesWijzigingToepassen, morgenTip, lesMailCheck, avondTekst, lesBerichtenVerwerken, mimeParse, docxTekst, bijlageSoort, bytesB64, vooruitRegels, weekTekst, limietWacht, deadlineMeldingen, geldSaldo, cijferGemiddelde, cijferNodig, regelUit, regelMeldingen, nsReisKort, afspraakPlek, reisKortTekst, takenBriefing, mailPlanUit, mailPlanRonde };\n";
 if (code === bron) throw new Error("index.ts is veranderd: het testpatroon past niet meer");
 const tijdelijk = await Deno.makeTempFile({ suffix: ".ts" });
 await Deno.writeTextFile(tijdelijk, code);
@@ -739,4 +739,42 @@ Deno.test("reizen: lokaalcodes en lessen gaan naar school, echte adressen blijve
   gelijk(m.afspraakPlek({ locatie: "", bron: "icloud" }, inst), null);
   gelijk(m.reisKortTekst(5, 15, [{ duur_min: 12, route: ["🚊 Tram 1 A → B"] }]), "🚗 5 min · 🚶 15 min · 🚊 12 min");
   gelijk(m.reisKortTekst(40, 300, { fout: "x" }), "🚗 40 min");
+});
+
+Deno.test("takenlijst in de briefing: toets vandaag, vandaag/morgen af en aantal te laat", () => {
+  const d = { taken: [
+    { vak: "Ont. Beton", titel: "Selfie inleveren", due: "2026-12-01", klaar: false },
+    { vak: "Integ. Rail", titel: "Quick Scan", due: "2026-12-04", klaar: false },
+    { vak: "Ont. Beton", titel: "Deltares installeren", due: "2026-12-14", klaar: false },
+    { vak: "Integ. Rail", titel: "VO-tekening", due: "2026-12-15", klaar: false },
+    { vak: "Statica", titel: "Al gedaan", due: "2026-12-14", klaar: true },
+  ], planning: { items: [{ soort: "toets", datum: "2026-12-14", tijd: "13:00", kort: "T Integ. Rail" }] } };
+  const b = m.takenBriefing(d, "2026-12-14");
+  waar(b.tekst.includes("Toets vandaag: T Integ. Rail om 13:00"), "toets");
+  waar(b.tekst.includes("Moet vandaag af: Ont. Beton: Deltares installeren") && !b.tekst.includes("Al gedaan"), "vandaag, zonder afgevinkt");
+  waar(b.tekst.includes("Morgen: Integ. Rail: VO-tekening"), "morgen");
+  waar(b.tekst.includes("2 taken te laat"), "te laat");
+  gelijk(b.kort, "toets Integ. Rail · 2 te laat");
+  gelijk(m.takenBriefing(null, "2026-12-14"), { tekst: "", kort: "" }, "niet gekoppeld = niets");
+});
+
+Deno.test("mail naar planning: alleen geldige items, niets in het verleden, afspraak met tijd, hooguit 3", () => {
+  const uit = m.mailPlanUit({ items: [
+    { soort: "afspraak", titel: "Stagegesprek Arcadis", datum: "2026-12-16", tijd: "10:00", eind: "11:00", cat: "stage", onderwerp: "Stage zoeken", uren: 1, stappen: ["CV printen"] },
+    { soort: "afspraak", titel: "Zonder tijd", datum: "2026-12-16" },
+    { soort: "deadline", titel: "Oud", datum: "2026-12-01" },
+    { soort: "deadline", titel: "Formulier OnStage", datum: "2026-12-18", cat: "raar", uren: 999 },
+    { soort: "verzin", titel: "x" },
+    { soort: "taak", titel: "Bel de verhuurder", cat: "thuis" },
+    { soort: "taak", titel: "Vierde mag niet" },
+  ] }, "2026-12-14");
+  gelijk(uit.map((i: any) => i.titel), ["Stagegesprek Arcadis", "Formulier OnStage", "Bel de verhuurder"]);
+  gelijk([uit[1].cat, uit[1].uren], ["thuis", 40], "onbekende cat → thuis, uren begrensd");
+  gelijk(m.mailPlanUit({ items: "geen lijst" }, "2026-12-14"), []);
+  gelijk(m.mailPlanUit(null, "2026-12-14"), []);
+});
+
+Deno.test("mail naar planning: zonder koppeling doet de ronde niets", async () => {
+  const r = await m.mailPlanRonde((globalThis as any).__admin, false);
+  waar(String(r.fout ?? "").includes("niet gekoppeld"), "meldt dat de takenlijst niet gekoppeld is");
 });
